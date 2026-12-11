@@ -11,6 +11,28 @@ namespace ProcessExplorerPro.Helpers
         private static readonly ConcurrentDictionary<string, (bool IsSigned, string Publisher, string CertificateDetails)> _signatureCache
             = new(StringComparer.OrdinalIgnoreCase);
 
+        private static readonly ConcurrentDictionary<string, string> _fileDescriptionCache
+            = new(StringComparer.OrdinalIgnoreCase);
+
+        public static string GetFileDescription(string filePath)
+        {
+            if (string.IsNullOrEmpty(filePath)) return string.Empty;
+
+            return _fileDescriptionCache.GetOrAdd(filePath, path =>
+            {
+                if (!File.Exists(path)) return string.Empty;
+                try
+                {
+                    var fvi = FileVersionInfo.GetVersionInfo(path);
+                    return fvi.FileDescription?.Trim() ?? string.Empty;
+                }
+                catch
+                {
+                    return string.Empty;
+                }
+            });
+        }
+
         public static (bool IsSigned, string Publisher, string CertificateDetails) GetDigitalSignature(string filePath)
         {
             if (string.IsNullOrEmpty(filePath))

@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.IO;
 using System.Security.Principal;
 using ProcessExplorerPro.Helpers;
 using ProcessExplorerPro.Models;
@@ -29,6 +30,8 @@ namespace ProcessExplorerPro.Services
             public string Name { get; set; } = string.Empty;
             public int ParentPid { get; set; }
             public string Path { get; set; } = string.Empty;
+            public string ExecutableName { get; set; } = string.Empty;
+            public string FileDescription { get; set; } = string.Empty;
             public string Owner { get; set; } = "SYSTEM";
             public string Integrity { get; set; } = "Medium";
             public bool IsSigned { get; set; }
@@ -192,8 +195,34 @@ namespace ProcessExplorerPro.Services
 
                         _previousMetrics[pid] = new PreviousMetric(currentCpuTime, now, counters.ReadBytes, counters.WriteBytes);
 
-                        // Cached static info per PID (Path, Owner, Integrity, Digital Signature, AI Report)
+                        // Cached static info per PID (Path, Owner, Integrity, Digital Signature, AI Report, FileDescription)
                         var staticInfo = GetOrCreateStaticInfo(pid, procName, snapInfo.ParentPid, loadExtended: true);
+
+                        // Detect active window task title (only when process has a top-level window -> near-zero overhead)
+                        string windowTitle = string.Empty;
+                        try
+                        {
+                            if (proc.MainWindowHandle != IntPtr.Zero)
+                            {
+                                windowTitle = proc.MainWindowTitle?.Trim() ?? string.Empty;
+                            }
+                        }
+                        catch { }
+
+                        string exeName = staticInfo.ExecutableName;
+                        string taskOrExe;
+                        if (!string.IsNullOrEmpty(windowTitle))
+                        {
+                            taskOrExe = $"{windowTitle} ({exeName})";
+                        }
+                        else if (!string.IsNullOrEmpty(staticInfo.FileDescription))
+                        {
+                            taskOrExe = $"{staticInfo.FileDescription} ({exeName})";
+                        }
+                        else
+                        {
+                            taskOrExe = exeName;
+                        }
 
                         // GPU estimation based on active CPU consumers
                         double gpuPercent = 0.0;
@@ -226,6 +255,8 @@ namespace ProcessExplorerPro.Services
                             Priority = basePriority >= 13 ? "High" : (basePriority >= 8 ? "Normal" : "Low"),
                             Status = "Running",
                             Path = string.IsNullOrEmpty(staticInfo.Path) ? "System Process" : staticInfo.Path,
+                            ExecutableName = exeName,
+                            TaskOrExecutable = taskOrExe,
                             Publisher = staticInfo.Publisher,
                             IntegrityLevel = staticInfo.Integrity,
                             Description = staticInfo.Description,
@@ -281,12 +312,16 @@ namespace ProcessExplorerPro.Services
                 }
 
                 string owner = pid > 4 ? WinApi.GetProcessOwner(pid) : "SYSTEM";
+                string exeName = !string.IsNullOrEmpty(path)
+                    ? System.IO.Path.GetFileName(path)
+                    : (pid <= 4 ? procName : $"{procName}.exe");
 
                 info = new CachedProcessStaticInfo
                 {
                     Name = procName,
                     ParentPid = parentPid,
                     Path = path,
+                    ExecutableName = exeName,
                     Owner = owner
                 };
                 _staticCache[pid] = info;
@@ -298,6 +333,7 @@ namespace ProcessExplorerPro.Services
 
                 if (!string.IsNullOrEmpty(info.Path))
                 {
+                    info.FileDescription = ProcessHelper.GetFileDescription(info.Path);
                     var sig = ProcessHelper.GetDigitalSignature(info.Path);
                     info.IsSigned = sig.IsSigned;
                     info.Publisher = sig.Publisher;

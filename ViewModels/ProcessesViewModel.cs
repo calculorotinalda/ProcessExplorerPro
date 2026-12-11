@@ -220,6 +220,8 @@ namespace ProcessExplorerPro.ViewModels
                 {
                     string search = SearchText.Trim();
                     query = query.Where(p => p.Name.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+                                             p.TaskOrExecutable.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+                                             p.Path.Contains(search, StringComparison.OrdinalIgnoreCase) ||
                                              p.Pid.ToString().Contains(search));
                 }
 
@@ -269,6 +271,8 @@ namespace ProcessExplorerPro.ViewModels
                     existing.HandlesCount = fresh.HandlesCount;
                     existing.Priority = fresh.Priority;
                     existing.Status = fresh.Status;
+                    existing.ExecutableName = fresh.ExecutableName;
+                    existing.TaskOrExecutable = fresh.TaskOrExecutable;
                     existing.Depth = fresh.Depth;
                     existing.IsExpanded = fresh.IsExpanded;
 

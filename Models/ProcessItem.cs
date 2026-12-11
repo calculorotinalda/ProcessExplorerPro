@@ -22,6 +22,8 @@ namespace ProcessExplorerPro.Models
         private string _priority = "Normal";
         private string _status = "Running";
         private string _path = string.Empty;
+        private string _executableName = string.Empty;
+        private string _taskOrExecutable = string.Empty;
         private string _publisher = "Unknown";
         private string _integrityLevel = "Medium";
         private string _description = "Active system process";
@@ -149,6 +151,18 @@ namespace ProcessExplorerPro.Models
         {
             get => _path;
             set => SetProperty(ref _path, value);
+        }
+
+        public string ExecutableName
+        {
+            get => _executableName;
+            set => SetProperty(ref _executableName, value);
+        }
+
+        public string TaskOrExecutable
+        {
+            get => _taskOrExecutable;
+            set => SetProperty(ref _taskOrExecutable, value);
         }
 
         public string Publisher

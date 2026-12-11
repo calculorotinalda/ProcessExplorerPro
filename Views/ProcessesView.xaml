@@ -172,7 +172,7 @@
                 
                 <DataGrid.Columns>
                     <!-- Process Name Column with Tree Node Toggle -->
-                    <DataGridTemplateColumn Header="Nome do Processo" Width="260" SortMemberPath="Name">
+                    <DataGridTemplateColumn Header="Nome do Processo" Width="210" SortMemberPath="Name">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate>
                                 <StackPanel Orientation="Horizontal" Margin="{Binding DepthMargin}">
@@ -253,8 +253,28 @@
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
 
+                    <!-- Task / Executable Column -->
+                    <DataGridTemplateColumn Header="Tarefa / Executável" Width="260" SortMemberPath="TaskOrExecutable">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding TaskOrExecutable}"
+                                           Foreground="{DynamicResource TextBrush}"
+                                           Opacity="0.9"
+                                           TextTrimming="CharacterEllipsis"
+                                           VerticalAlignment="Center">
+                                    <TextBlock.ToolTip>
+                                        <StackPanel MaxWidth="460">
+                                            <TextBlock Text="{Binding TaskOrExecutable}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                            <TextBlock Text="{Binding Path}" Opacity="0.8" FontSize="11" Margin="0,3,0,0" TextWrapping="Wrap"/>
+                                        </StackPanel>
+                                    </TextBlock.ToolTip>
+                                </TextBlock>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+
                     <!-- PID -->
-                    <DataGridTextColumn Header="PID" Binding="{Binding Pid}" Width="70" />
+                    <DataGridTextColumn Header="PID" Binding="{Binding Pid}" Width="65" />
                     
                     <!-- User -->
                     <DataGridTextColumn Header="Utilizador" Binding="{Binding User}" Width="120" />
