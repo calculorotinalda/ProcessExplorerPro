@@ -14,6 +14,10 @@
             <SolidColorBrush x:Key="TextMutedBrush" Color="#848694"/>
             <SolidColorBrush x:Key="SelectedRowBrush" Color="#205C62D6"/>
             <SolidColorBrush x:Key="HoverRowBrush" Color="#1E202F"/>
+            <SolidColorBrush x:Key="DataGridHoverRowBrush" Color="#25334D"/>
+            <SolidColorBrush x:Key="DataGridSelectedRowBrush" Color="#3E3A85"/>
+            <SolidColorBrush x:Key="DataGridSelectedHoverRowBrush" Color="#4D48A3"/>
+            <SolidColorBrush x:Key="DataGridSelectedAccentBrush" Color="#7C83FD"/>
             <SolidColorBrush x:Key="TitleBarBrush" Color="#0A0B10"/>
             <SolidColorBrush x:Key="SidebarBrush" Color="#0C0D13"/>
             <SolidColorBrush x:Key="AlternatingRowBrush" Color="#191B26"/>
@@ -298,14 +302,92 @@
                 <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
             </Style>
 
+            <Style TargetType="{x:Type DataGridRow}">
+                <Setter Property="Background" Value="{DynamicResource CardBrush}"/>
+                <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+                <Setter Property="SnapsToDevicePixels" Value="True"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="{x:Type DataGridRow}">
+                            <Border x:Name="DGR_Border"
+                                    Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                    SnapsToDevicePixels="True">
+                                <Grid>
+                                    <Border x:Name="SelectionIndicator"
+                                            Width="3"
+                                            HorizontalAlignment="Left"
+                                            Background="{DynamicResource DataGridSelectedAccentBrush}"
+                                            Visibility="Collapsed"
+                                            Panel.ZIndex="1"
+                                            IsHitTestVisible="False"/>
+                                    <SelectiveScrollingGrid>
+                                        <SelectiveScrollingGrid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </SelectiveScrollingGrid.ColumnDefinitions>
+                                        <SelectiveScrollingGrid.RowDefinitions>
+                                            <RowDefinition Height="*"/>
+                                            <RowDefinition Height="Auto"/>
+                                        </SelectiveScrollingGrid.RowDefinitions>
+                                        <DataGridCellsPresenter Grid.Column="1"
+                                                                ItemsPanel="{TemplateBinding ItemsPanel}"
+                                                                SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}"/>
+                                        <DataGridDetailsPresenter Grid.Column="1"
+                                                                  Grid.Row="1"
+                                                                  SelectiveScrollingGrid.SelectiveScrollingOrientation="{Binding AreRowDetailsFrozen, ConverterParameter={x:Static SelectiveScrollingOrientation.Horizontal}, Converter={x:Static DataGrid.RowDetailsScrollingConverter}, RelativeSource={RelativeSource AncestorType={x:Type DataGrid}}}"
+                                                                  Visibility="{TemplateBinding DetailsVisibility}"/>
+                                        <DataGridRowHeader Grid.RowSpan="2"
+                                                           SelectiveScrollingGrid.SelectiveScrollingOrientation="Vertical"
+                                                           Visibility="{Binding HeadersVisibility, ConverterParameter={x:Static DataGridHeadersVisibility.Row}, Converter={x:Static DataGrid.HeadersVisibilityConverter}, RelativeSource={RelativeSource AncestorType={x:Type DataGrid}}}"/>
+                                    </SelectiveScrollingGrid>
+                                </Grid>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="DGR_Border" Property="Background" Value="{DynamicResource DataGridHoverRowBrush}"/>
+                                </Trigger>
+                                <Trigger Property="IsSelected" Value="True">
+                                    <Setter TargetName="DGR_Border" Property="Background" Value="{DynamicResource DataGridSelectedRowBrush}"/>
+                                    <Setter TargetName="SelectionIndicator" Property="Visibility" Value="Visible"/>
+                                </Trigger>
+                                <MultiTrigger>
+                                    <MultiTrigger.Conditions>
+                                        <Condition Property="IsSelected" Value="True"/>
+                                        <Condition Property="IsMouseOver" Value="True"/>
+                                    </MultiTrigger.Conditions>
+                                    <Setter TargetName="DGR_Border" Property="Background" Value="{DynamicResource DataGridSelectedHoverRowBrush}"/>
+                                    <Setter TargetName="SelectionIndicator" Property="Visibility" Value="Visible"/>
+                                </MultiTrigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
             <Style TargetType="{x:Type DataGridCell}">
                 <Setter Property="Padding" Value="8,10"/>
                 <Setter Property="BorderThickness" Value="0"/>
                 <Setter Property="Background" Value="Transparent"/>
                 <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+                <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="{x:Type DataGridCell}">
+                            <Border Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                    Padding="{TemplateBinding Padding}"
+                                    SnapsToDevicePixels="True">
+                                <ContentPresenter VerticalAlignment="Center" SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}"/>
+                            </Border>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
                 <Style.Triggers>
-                    <Trigger Property="IsSelected" Value="true">
-                        <Setter Property="Background" Value="{DynamicResource SelectedRowBrush}"/>
+                    <Trigger Property="IsSelected" Value="True">
+                        <Setter Property="Background" Value="Transparent"/>
                         <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
                     </Trigger>
                 </Style.Triggers>

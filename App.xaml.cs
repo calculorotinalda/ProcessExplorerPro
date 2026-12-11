@@ -85,6 +85,10 @@ namespace ProcessExplorerPro
                 SetBrush("TextMutedBrush", "#848694");
                 SetBrush("SelectedRowBrush", "#205C62D6");
                 SetBrush("HoverRowBrush", "#1E202F");
+                SetBrush("DataGridHoverRowBrush", "#25334D");
+                SetBrush("DataGridSelectedRowBrush", "#3E3A85");
+                SetBrush("DataGridSelectedHoverRowBrush", "#4D48A3");
+                SetBrush("DataGridSelectedAccentBrush", "#7C83FD");
                 SetBrush("TitleBarBrush", "#0A0B10");
                 SetBrush("SidebarBrush", "#0C0D13");
                 SetBrush("AlternatingRowBrush", "#191B26");
@@ -104,6 +108,10 @@ namespace ProcessExplorerPro
                 SetBrush("TextMutedBrush", "#64748B");
                 SetBrush("SelectedRowBrush", "#155C62D6");
                 SetBrush("HoverRowBrush", "#F1F5F9");
+                SetBrush("DataGridHoverRowBrush", "#DCEAF8");
+                SetBrush("DataGridSelectedRowBrush", "#C7C9FA");
+                SetBrush("DataGridSelectedHoverRowBrush", "#B4B7F7");
+                SetBrush("DataGridSelectedAccentBrush", "#5C62D6");
                 SetBrush("TitleBarBrush", "#ECEFF1");
                 SetBrush("SidebarBrush", "#E2E8F0");
                 SetBrush("AlternatingRowBrush", "#F8FAFC");

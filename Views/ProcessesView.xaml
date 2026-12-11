@@ -136,23 +136,6 @@
                       HeadersVisibility="Column"
                       SelectionMode="Single">
                 
-                <DataGrid.Resources>
-                    <Style TargetType="DataGridColumnHeader">
-                        <Setter Property="Background" Value="{DynamicResource BorderBrush}"/>
-                        <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}"/>
-                        <Setter Property="FontWeight" Value="SemiBold"/>
-                        <Setter Property="Padding" Value="10,8"/>
-                        <Setter Property="BorderThickness" Value="0,0,0,1"/>
-                        <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
-                    </Style>
-                    <Style TargetType="DataGridCell">
-                        <Setter Property="Padding" Value="8,10"/>
-                        <Setter Property="BorderThickness" Value="0"/>
-                        <Setter Property="Background" Value="Transparent"/>
-                        <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
-                    </Style>
-                </DataGrid.Resources>
-                
                 <DataGrid.Columns>
                     <!-- Process Name Column with Tree Node Toggle -->
                     <DataGridTemplateColumn Header="Nome do Processo" Width="260" SortMemberPath="Name">
