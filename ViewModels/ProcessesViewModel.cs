@@ -16,6 +16,9 @@ namespace ProcessExplorerPro.ViewModels
         private readonly ProcessService _processService = new();
         private readonly AiService _aiService = new();
         private readonly DispatcherTimer _timer;
+        private readonly HashSet<int> _collapsedPids = new();
+        private int _isRefreshing;
+        private int _lastLoadedDetailPid = -1;
 
         private string _searchText = string.Empty;
         private string _selectedViewMode = "Tree"; // "Tree" or "Flat"
@@ -76,7 +79,12 @@ namespace ProcessExplorerPro.ViewModels
             {
                 if (SetProperty(ref _selectedProcess, value))
                 {
-                    LoadProcessDetails(value);
+                    int newPid = value?.Pid ?? -1;
+                    if (newPid != _lastLoadedDetailPid)
+                    {
+                        _lastLoadedDetailPid = newPid;
+                        LoadProcessDetailsAsync(value);
+                    }
                 }
             }
         }
@@ -108,25 +116,26 @@ namespace ProcessExplorerPro.ViewModels
 
         public ProcessesViewModel()
         {
-            KillCommand = new RelayCommand(ExecuteKill, CanInteractWithProcess);
+            KillCommand = new RelayCommand(ExecuteKill, CanKillProcess);
             ChangePriorityCommand = new RelayCommand(ExecuteChangePriority, CanInteractWithProcess);
             ExportCommand = new RelayCommand(ExecuteExport);
             ToggleExpandCommand = new RelayCommand(ExecuteToggleExpand);
 
             _timer = new DispatcherTimer
             {
-                Interval = TimeSpan.FromSeconds(2) // Processes refresh every 2 seconds by default
+                Interval = TimeSpan.FromSeconds(1.5)
             };
             _timer.Tick += Timer_Tick;
-            _timer.Start();
-
-            // Run first sample asynchronously to allow UI to render first
-            Dispatcher.CurrentDispatcher.BeginInvoke(new Action(RefreshList), DispatcherPriority.Background);
+            StartTimer();
         }
 
-        private void Timer_Tick(object? sender, EventArgs e)
+        public void StartTimer()
         {
-            RefreshList();
+            if (!_timer.IsEnabled)
+            {
+                _timer.Start();
+            }
+            RefreshListAsync();
         }
 
         public void StopTimer()
@@ -134,47 +143,71 @@ namespace ProcessExplorerPro.ViewModels
             _timer.Stop();
         }
 
-        private void RefreshList()
+        private void Timer_Tick(object? sender, EventArgs e)
         {
-            try
+            RefreshListAsync();
+        }
+
+        private void RefreshListAsync()
+        {
+            if (Interlocked.CompareExchange(ref _isRefreshing, 1, 0) != 0)
+                return;
+
+            Task.Run(() =>
             {
-                var result = _processService.GetProcesses();
-                _cachedFlat = result.FlatList;
-                _cachedTree = result.TreeList;
-
-                ApplyFilterAndSort();
-
-                // Keep detail panel updated for selected process
-                if (SelectedProcess != null)
+                try
                 {
-                    var updatedSelected = _cachedFlat.FirstOrDefault(p => p.Pid == SelectedProcess.Pid);
-                    if (updatedSelected != null)
-                    {
-                        SelectedProcess.CpuPercent = updatedSelected.CpuPercent;
-                        SelectedProcess.MemoryBytes = updatedSelected.MemoryBytes;
-                        SelectedProcess.GpuPercent = updatedSelected.GpuPercent;
-                        SelectedProcess.DiskBytesPerSec = updatedSelected.DiskBytesPerSec;
-                        SelectedProcess.ThreadsCount = updatedSelected.ThreadsCount;
-                        SelectedProcess.HandlesCount = updatedSelected.HandlesCount;
+                    var result = _processService.GetProcesses();
 
-                        SelectedProcessMetricsUpdated?.Invoke(updatedSelected);
-                    }
+                    var app = Application.Current;
+                    if (app == null) return;
+
+                    app.Dispatcher.BeginInvoke(() =>
+                    {
+                        // Restore collapsed tree state
+                        if (_collapsedPids.Count > 0)
+                        {
+                            foreach (var p in result.FlatList)
+                            {
+                                if (_collapsedPids.Contains(p.Pid))
+                                    p.IsExpanded = false;
+                            }
+                        }
+
+                        _cachedFlat = result.FlatList;
+                        _cachedTree = result.TreeList;
+
+                        ApplyFilterAndSort();
+
+                        // Keep detail panel charts updated for selected process
+                        if (SelectedProcess != null)
+                        {
+                            var updatedSelected = _cachedFlat.FirstOrDefault(p => p.Pid == SelectedProcess.Pid);
+                            if (updatedSelected != null)
+                            {
+                                SelectedProcessMetricsUpdated?.Invoke(updatedSelected);
+                            }
+                        }
+                    }, DispatcherPriority.Normal);
                 }
-            }
-            catch
-            {
-                // ignore
-            }
+                catch
+                {
+                    // ignore transient enumeration errors
+                }
+                finally
+                {
+                    Interlocked.Exchange(ref _isRefreshing, 0);
+                }
+            });
         }
 
         private void ApplyFilterAndSort()
         {
-            DisplayedProcesses.Clear();
-            var filtered = new List<ProcessItem>();
+            int? selectedPid = SelectedProcess?.Pid;
+            var filtered = new List<ProcessItem>(_cachedFlat.Count);
 
             if (SelectedViewMode == "Tree" && string.IsNullOrEmpty(SearchText))
             {
-                // Render tree hierarchy via DFS flattening
                 foreach (var root in _cachedTree)
                 {
                     AddTreeItemToFlatList(root, filtered);
@@ -182,41 +215,91 @@ namespace ProcessExplorerPro.ViewModels
             }
             else
             {
-                // Flat mode or Searched list
-                var list = _cachedFlat;
+                IEnumerable<ProcessItem> query = _cachedFlat;
                 if (!string.IsNullOrEmpty(SearchText))
                 {
-                    string search = SearchText.ToLowerInvariant();
-                    list = list.Where(p => p.Name.Contains(search, StringComparison.OrdinalIgnoreCase) || 
-                                           p.Pid.ToString().Contains(search)).ToList();
+                    string search = SearchText.Trim();
+                    query = query.Where(p => p.Name.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+                                             p.Pid.ToString().Contains(search));
                 }
 
-                // If grouping by User
-                if (SelectedGroupMode == "User")
+                filtered = SelectedGroupMode switch
                 {
-                    filtered = list.OrderBy(p => p.User).ThenBy(p => p.Name).ToList();
-                }
-                // If grouping by AI Category
-                else if (SelectedGroupMode == "Category")
-                {
-                    filtered = list.OrderBy(p => p.Description).ThenBy(p => p.Name).ToList();
-                }
-                else
-                {
-                    // Sort by CPU by default
-                    filtered = list.OrderByDescending(p => p.CpuPercent).ToList();
-                }
+                    "User" => query.OrderBy(p => p.User).ThenBy(p => p.Name).ToList(),
+                    "Category" => query.OrderBy(p => p.Description).ThenBy(p => p.Name).ToList(),
+                    _ => query.OrderByDescending(p => p.CpuPercent).ThenByDescending(p => p.MemoryBytes).ToList()
+                };
 
-                // In flat mode, depth is zeroed
                 foreach (var item in filtered)
                 {
                     item.Depth = 0;
                 }
             }
 
-            foreach (var item in filtered)
+            // Update existing ObservableCollection in-place to prevent DataGrid jump / selection flicker
+            var existingByPid = new Dictionary<int, ProcessItem>(DisplayedProcesses.Count);
+            foreach (var item in DisplayedProcesses)
             {
-                DisplayedProcesses.Add(item);
+                existingByPid[item.Pid] = item;
+            }
+
+            var targetPids = new HashSet<int>(filtered.Select(p => p.Pid));
+
+            // Remove items that no longer exist
+            for (int i = DisplayedProcesses.Count - 1; i >= 0; i--)
+            {
+                if (!targetPids.Contains(DisplayedProcesses[i].Pid))
+                {
+                    DisplayedProcesses.RemoveAt(i);
+                }
+            }
+
+            // Insert / reorder / update in-place
+            for (int i = 0; i < filtered.Count; i++)
+            {
+                var fresh = filtered[i];
+                if (existingByPid.TryGetValue(fresh.Pid, out var existing))
+                {
+                    // Update dynamic properties in-place so WPF bindings refresh smoothly without recreating rows
+                    existing.CpuPercent = fresh.CpuPercent;
+                    existing.MemoryBytes = fresh.MemoryBytes;
+                    existing.GpuPercent = fresh.GpuPercent;
+                    existing.DiskBytesPerSec = fresh.DiskBytesPerSec;
+                    existing.ThreadsCount = fresh.ThreadsCount;
+                    existing.HandlesCount = fresh.HandlesCount;
+                    existing.Priority = fresh.Priority;
+                    existing.Status = fresh.Status;
+                    existing.Depth = fresh.Depth;
+                    existing.IsExpanded = fresh.IsExpanded;
+
+                    // Sync children count for tree chevron visibility
+                    if (existing.Children.Count != fresh.Children.Count)
+                    {
+                        existing.Children.Clear();
+                        foreach (var c in fresh.Children) existing.Children.Add(c);
+                    }
+
+                    int currentIndex = DisplayedProcesses.IndexOf(existing);
+                    if (currentIndex != i && currentIndex >= 0)
+                    {
+                        DisplayedProcesses.Move(currentIndex, i);
+                    }
+                }
+                else
+                {
+                    DisplayedProcesses.Insert(i, fresh);
+                }
+            }
+
+            // Restore selection reference cleanly if needed
+            if (selectedPid.HasValue && (SelectedProcess == null || SelectedProcess.Pid != selectedPid.Value))
+            {
+                var match = DisplayedProcesses.FirstOrDefault(p => p.Pid == selectedPid.Value);
+                if (match != null)
+                {
+                    _selectedProcess = match;
+                    OnPropertyChanged(nameof(SelectedProcess));
+                }
             }
         }
 
@@ -236,9 +319,26 @@ namespace ProcessExplorerPro.ViewModels
         {
             if (obj is ProcessItem item)
             {
-                item.IsExpanded = !item.IsExpanded;
+                bool newState = !item.IsExpanded;
+                item.IsExpanded = newState;
+
+                if (newState)
+                    _collapsedPids.Remove(item.Pid);
+                else
+                    _collapsedPids.Add(item.Pid);
+
+                // Sync cached tree item too
+                var cached = _cachedFlat.FirstOrDefault(p => p.Pid == item.Pid);
+                if (cached != null) cached.IsExpanded = newState;
+
                 ApplyFilterAndSort();
             }
+        }
+
+        private bool CanKillProcess(object? obj)
+        {
+            var target = obj as ProcessItem ?? SelectedProcess;
+            return target != null && target.Pid > 4;
         }
 
         private bool CanInteractWithProcess(object? obj)
@@ -248,28 +348,48 @@ namespace ProcessExplorerPro.ViewModels
 
         private void ExecuteKill(object? obj)
         {
-            if (SelectedProcess == null) return;
+            var target = obj as ProcessItem ?? SelectedProcess;
+            if (target == null || target.Pid <= 4) return;
 
             var result = MessageBox.Show(
-                $"Tem a certeza de que deseja terminar o processo {SelectedProcess.Name} (PID: {SelectedProcess.Pid})?",
+                $"Tem a certeza de que deseja terminar o processo {target.Name} (PID: {target.Pid})?",
                 "Terminar Processo - Process Explorer Pro",
                 MessageBoxButton.YesNo,
                 MessageBoxImage.Warning);
 
-            if (result == MessageBoxResult.Yes)
+            if (result != MessageBoxResult.Yes) return;
+
+            int pidToKill = target.Pid;
+            string procName = target.Name;
+
+            Task.Run(() =>
             {
                 try
                 {
-                    using var proc = Process.GetProcessById(SelectedProcess.Pid);
+                    using var proc = Process.GetProcessById(pidToKill);
                     proc.Kill(true);
-                    MessageBox.Show("Processo terminado com sucesso.", "Sucesso", MessageBoxButton.OK, MessageBoxImage.Information);
-                    RefreshList();
+
+                    Application.Current?.Dispatcher.BeginInvoke(() =>
+                    {
+                        if (SelectedProcess?.Pid == pidToKill)
+                        {
+                            SelectedProcess = null;
+                        }
+                        RefreshListAsync();
+                    });
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show($"Erro ao terminar o processo: {ex.Message}", "Erro", MessageBoxButton.OK, MessageBoxImage.Error);
+                    Application.Current?.Dispatcher.BeginInvoke(() =>
+                    {
+                        MessageBox.Show(
+                            $"Erro ao terminar o processo {procName} (PID: {pidToKill}):\n{ex.Message}",
+                            "Erro",
+                            MessageBoxButton.OK,
+                            MessageBoxImage.Error);
+                    });
                 }
-            }
+            });
         }
 
         private void ExecuteChangePriority(object? obj)
@@ -338,7 +458,7 @@ namespace ProcessExplorerPro.ViewModels
             }
         }
 
-        private void LoadProcessDetails(ProcessItem? process)
+        private void LoadProcessDetailsAsync(ProcessItem? process)
         {
             LoadedModules.Clear();
             ProcessThreads.Clear();
@@ -357,88 +477,77 @@ namespace ProcessExplorerPro.ViewModels
                 return;
             }
 
-            // 1. Fetch file version details
-            string version = "N/A";
-            string dateStr = "Unknown";
-            string cmdLine = "N/A";
-
-            if (File.Exists(process.Path))
-            {
-                try
-                {
-                    var fvi = FileVersionInfo.GetVersionInfo(process.Path);
-                    version = fvi.ProductVersion ?? fvi.FileVersion ?? "N/A";
-                    
-                    var creationTime = File.GetCreationTime(process.Path);
-                    dateStr = creationTime.ToString("yyyy-MM-dd HH:mm:ss");
-                }
-                catch
-                {
-                    // ignore version fetch issues
-                }
-            }
-
+            // Populate immediately available fields without blocking UI
             DetailPublisher = process.Publisher;
-            DetailVersion = version;
-            DetailDate = dateStr;
             DetailIntegrity = process.IntegrityLevel;
+            DetailVersion = "A carregar...";
+            DetailDate = "A carregar...";
+            DetailCommandLine = "A carregar...";
 
-            // Load WMI-based commandline arguments
-            try
-            {
-                using var searcher = new ManagementObjectSearcher(
-                    $"SELECT CommandLine FROM Win32_Process WHERE ProcessId = {process.Pid}");
-                using var collection = searcher.Get();
-                foreach (ManagementObject obj in collection)
-                {
-                    cmdLine = obj["CommandLine"]?.ToString() ?? "N/A";
-                }
-            }
-            catch
-            {
-                // ignore
-            }
-            DetailCommandLine = cmdLine;
-
-            // 2. Fetch DLL modules and Threads in background
-            Task.Run(() =>
-            {
-                var modules = ProcessHelper.GetLoadedModules(process.Pid);
-                var threads = ProcessHelper.GetProcessThreads(process.Pid);
-
-                if (Application.Current == null) return;
-                Application.Current.Dispatcher.Invoke(() =>
-                {
-                    // Ensure process is still selected
-                    if (SelectedProcess?.Pid != process.Pid) return;
-
-                    foreach (var mod in modules)
-                        LoadedModules.Add(mod);
-
-                    foreach (var t in threads)
-                        ProcessThreads.Add(t);
-                });
-            });
-
-            // 3. AI Safety Evaluation details
             var aiReport = _aiService.AnalyzeProcess(process.Name, process.Path, !process.Publisher.Equals("Unknown"), process.Publisher);
             DetailRiskScore = aiReport.RiskScore;
             DetailRiskLevel = aiReport.RiskScore >= 75 ? "Perigo" : (aiReport.RiskScore >= 40 ? "Alerta" : "Seguro");
-            
+
             var findingsSb = new System.Text.StringBuilder();
             findingsSb.AppendLine(aiReport.Description);
             findingsSb.AppendLine("\n**Análise de Segurança:**");
-            foreach (var finding in aiReport.Findings)
-            {
-                findingsSb.AppendLine($"- {finding}");
-            }
+            foreach (var finding in aiReport.Findings) findingsSb.AppendLine($"- {finding}");
             findingsSb.AppendLine("\n**Recomendações:**");
-            foreach (var suggestion in aiReport.Suggestions)
-            {
-                findingsSb.AppendLine($"- {suggestion}");
-            }
+            foreach (var suggestion in aiReport.Suggestions) findingsSb.AppendLine($"- {suggestion}");
             DetailAiExplanation = findingsSb.ToString();
             DetailVirusTotal = $"{aiReport.VirusTotalStatus} ({aiReport.VirusTotalPositives}/{aiReport.VirusTotalTotal})";
+
+            int targetPid = process.Pid;
+            string targetPath = process.Path;
+
+            // Load heavy details (FileVersion, WMI CommandLine, DLL modules, Threads) asynchronously
+            Task.Run(() =>
+            {
+                string version = "N/A";
+                string dateStr = "Unknown";
+                string cmdLine = "N/A";
+
+                if (!string.IsNullOrEmpty(targetPath) && targetPath != "System Process" && File.Exists(targetPath))
+                {
+                    try
+                    {
+                        var fvi = FileVersionInfo.GetVersionInfo(targetPath);
+                        version = fvi.ProductVersion ?? fvi.FileVersion ?? "N/A";
+                        dateStr = File.GetCreationTime(targetPath).ToString("yyyy-MM-dd HH:mm:ss");
+                    }
+                    catch { }
+                }
+
+                try
+                {
+                    using var searcher = new ManagementObjectSearcher(
+                        $"SELECT CommandLine FROM Win32_Process WHERE ProcessId = {targetPid}");
+                    using var collection = searcher.Get();
+                    foreach (ManagementObject obj in collection)
+                    {
+                        cmdLine = obj["CommandLine"]?.ToString() ?? "N/A";
+                    }
+                }
+                catch { }
+
+                var modules = ProcessHelper.GetLoadedModules(targetPid);
+                var threads = ProcessHelper.GetProcessThreads(targetPid);
+
+                Application.Current?.Dispatcher.BeginInvoke(() =>
+                {
+                    if (SelectedProcess?.Pid != targetPid) return;
+
+                    DetailVersion = version;
+                    DetailDate = dateStr;
+                    DetailCommandLine = cmdLine;
+
+                    LoadedModules.Clear();
+                    foreach (var mod in modules) LoadedModules.Add(mod);
+
+                    ProcessThreads.Clear();
+                    foreach (var t in threads) ProcessThreads.Add(t);
+                });
+            });
         }
     }
 }

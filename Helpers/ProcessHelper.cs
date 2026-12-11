@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO;
 using System.Security.Cryptography.X509Certificates;
@@ -6,39 +7,45 @@ namespace ProcessExplorerPro.Helpers
 {
     public static class ProcessHelper
     {
+        // Cache digital signatures by file path so we don't re-read/parse 250+ EXEs from disk every tick
+        private static readonly ConcurrentDictionary<string, (bool IsSigned, string Publisher, string CertificateDetails)> _signatureCache
+            = new(StringComparer.OrdinalIgnoreCase);
+
         public static (bool IsSigned, string Publisher, string CertificateDetails) GetDigitalSignature(string filePath)
         {
-            if (string.IsNullOrEmpty(filePath) || !File.Exists(filePath))
+            if (string.IsNullOrEmpty(filePath))
             {
                 return (false, "Unsigned", "File not found");
             }
 
-            try
+            return _signatureCache.GetOrAdd(filePath, path =>
             {
-                var cert2 = X509CertificateLoader.LoadCertificateFromFile(filePath);
-                string publisher = cert2.SubjectName.Name;
-                
-                // Clean up publisher string (e.g. CN=Microsoft Corporation, O=Microsoft Corporation, etc.)
-                if (publisher.Contains("CN="))
+                if (!File.Exists(path))
                 {
-                    int start = publisher.IndexOf("CN=") + 3;
-                    int end = publisher.IndexOf(',', start);
-                    if (end > start)
-                    {
-                        publisher = publisher.Substring(start, end - start);
-                    }
-                    else
-                    {
-                        publisher = publisher.Substring(start);
-                    }
+                    return (false, "Unsigned", "File not found");
                 }
 
-                return (true, publisher, $"Issuer: {cert2.IssuerName.Name}, Serial: {cert2.SerialNumber}");
-            }
-            catch
-            {
-                return (false, "Unsigned", "No valid digital signature found");
-            }
+                try
+                {
+                    using var cert2 = X509CertificateLoader.LoadCertificateFromFile(path);
+                    string publisher = cert2.SubjectName.Name;
+
+                    if (publisher.Contains("CN="))
+                    {
+                        int start = publisher.IndexOf("CN=") + 3;
+                        int end = publisher.IndexOf(',', start);
+                        publisher = end > start
+                            ? publisher.Substring(start, end - start)
+                            : publisher.Substring(start);
+                    }
+
+                    return (true, publisher, $"Issuer: {cert2.IssuerName.Name}, Serial: {cert2.SerialNumber}");
+                }
+                catch
+                {
+                    return (false, "Unsigned", "No valid digital signature found");
+                }
+            });
         }
 
         public static List<string> GetLoadedModules(int processId)
@@ -68,12 +75,15 @@ namespace ProcessExplorerPro.Helpers
                 using var process = Process.GetProcessById(processId);
                 foreach (ProcessThread thread in process.Threads)
                 {
+                    string startTimeStr = "N/A";
+                    try { startTimeStr = thread.StartTime.ToString("yyyy-MM-dd HH:mm:ss"); } catch { }
+
                     threads.Add(new ProcessThreadInfo
                     {
                         Id = thread.Id,
                         State = thread.ThreadState.ToString(),
                         Priority = thread.PriorityLevel.ToString(),
-                        StartTime = thread.StartTime.ToString("yyyy-MM-dd HH:mm:ss"),
+                        StartTime = startTimeStr,
                         BasePriority = thread.BasePriority,
                         CurrentPriority = thread.CurrentPriority
                     });

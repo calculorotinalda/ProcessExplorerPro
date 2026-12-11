@@ -106,7 +106,7 @@
                         </Border>
                         <StackPanel Grid.Column="1" VerticalAlignment="Center">
                             <TextBlock Text="Process Explorer Pro" Foreground="{DynamicResource TextBrush}" FontWeight="Bold" FontSize="16"/>
-                            <TextBlock Text="Versão 1.0.0 (Build 9.0.2026)" Foreground="{DynamicResource TextMutedBrush}" FontSize="11" Margin="0,2,0,0"/>
+                            <TextBlock Text="Versão 1.2.0 (Build 9.0.2026)" Foreground="{DynamicResource TextMutedBrush}" FontSize="11" Margin="0,2,0,0"/>
                             <TextBlock Text="© 2026 Google DeepMind Agentic Coding. Todos os direitos reservados." Foreground="{DynamicResource TextMutedBrush}" FontSize="10" Margin="0,8,0,0"/>
                         </StackPanel>
                     </Grid>

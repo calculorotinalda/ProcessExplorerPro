@@ -55,6 +55,7 @@
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="300" />
                     <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
                 <!-- Search Box -->
@@ -66,6 +67,25 @@
                     <!-- Search glass overlay -->
                     <TextBlock FontFamily="{StaticResource SegoeFluentFont}" Text="&#xE721;" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0" IsHitTestVisible="False"/>
                 </Grid>
+
+                <!-- Startup Type Editor -->
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="Tipo de Arranque:" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,8,0" FontSize="12" FontWeight="SemiBold"/>
+                    <ComboBox ItemsSource="{Binding StartupTypeOptions}"
+                              SelectedItem="{Binding SelectedStartupType}"
+                              Width="185"
+                              Margin="0,0,8,0"/>
+                    <Button Command="{Binding ChangeStartTypeCommand}"
+                            CommandParameter="{Binding SelectedStartupType}"
+                            Background="#205C62D6"
+                            BorderBrush="{DynamicResource AccentBrush}"
+                            Padding="12,6">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock FontFamily="{StaticResource SegoeFluentFont}" Text="&#xE73E;" Foreground="{DynamicResource AccentBrush}" FontSize="12" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                            <TextBlock Text="Aplicar" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
             </Grid>
         </Border>
 
@@ -84,6 +104,58 @@
                   HorizontalGridLinesBrush="{DynamicResource BorderBrush}"
                   HeadersVisibility="Column"
                   SelectionMode="Single">
+
+            <DataGrid.RowStyle>
+                <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+                    <Setter Property="Tag" Value="{Binding DataContext, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
+                    <EventSetter Event="PreviewMouseRightButtonDown" Handler="DataGridRow_PreviewMouseRightButtonDown"/>
+                    <Setter Property="ContextMenu">
+                        <Setter.Value>
+                            <ContextMenu DataContext="{Binding PlacementTarget.Tag, RelativeSource={RelativeSource Self}}"
+                                         Background="{DynamicResource CardBrush}"
+                                         BorderBrush="{DynamicResource BorderBrush}"
+                                         BorderThickness="1">
+                                <MenuItem Header="Iniciar Serviço"
+                                          Foreground="#2A9D8F"
+                                          FontWeight="SemiBold"
+                                          Command="{Binding StartCommand}"
+                                          CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}">
+                                    <MenuItem.Icon>
+                                        <TextBlock FontFamily="{StaticResource SegoeFluentFont}" Text="&#xE768;" Foreground="#2A9D8F" FontSize="12" VerticalAlignment="Center"/>
+                                    </MenuItem.Icon>
+                                </MenuItem>
+                                <MenuItem Header="Parar Serviço"
+                                          Foreground="#E63946"
+                                          FontWeight="SemiBold"
+                                          Command="{Binding StopCommand}"
+                                          CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}">
+                                    <MenuItem.Icon>
+                                        <TextBlock FontFamily="{StaticResource SegoeFluentFont}" Text="&#xE71A;" Foreground="#E63946" FontSize="12" VerticalAlignment="Center"/>
+                                    </MenuItem.Icon>
+                                </MenuItem>
+                                <MenuItem Header="Reiniciar Serviço"
+                                          Foreground="{DynamicResource TextBrush}"
+                                          Command="{Binding RestartCommand}"
+                                          CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}">
+                                    <MenuItem.Icon>
+                                        <TextBlock FontFamily="{StaticResource SegoeFluentFont}" Text="&#xE72C;" Foreground="{DynamicResource AccentBrush}" FontSize="12" VerticalAlignment="Center"/>
+                                    </MenuItem.Icon>
+                                </MenuItem>
+                                <Separator Background="{DynamicResource BorderBrush}"/>
+                                <MenuItem Header="Alterar Tipo de Arranque" Background="{DynamicResource CardBrush}" Foreground="{DynamicResource TextBrush}">
+                                    <MenuItem.Icon>
+                                        <TextBlock FontFamily="{StaticResource SegoeFluentFont}" Text="&#xE713;" Foreground="{DynamicResource AccentBrush}" FontSize="12" VerticalAlignment="Center"/>
+                                    </MenuItem.Icon>
+                                    <MenuItem Header="Automático" Background="{DynamicResource CardBrush}" Foreground="{DynamicResource TextBrush}" Command="{Binding ChangeStartTypeCommand}" CommandParameter="Automático"/>
+                                    <MenuItem Header="Automático (Atrasado)" Background="{DynamicResource CardBrush}" Foreground="{DynamicResource TextBrush}" Command="{Binding ChangeStartTypeCommand}" CommandParameter="Automático (Atrasado)"/>
+                                    <MenuItem Header="Manual" Background="{DynamicResource CardBrush}" Foreground="{DynamicResource TextBrush}" Command="{Binding ChangeStartTypeCommand}" CommandParameter="Manual"/>
+                                    <MenuItem Header="Desativado" Background="{DynamicResource CardBrush}" Foreground="{DynamicResource TextBrush}" Command="{Binding ChangeStartTypeCommand}" CommandParameter="Desativado"/>
+                                </MenuItem>
+                            </ContextMenu>
+                        </Setter.Value>
+                    </Setter>
+                </Style>
+            </DataGrid.RowStyle>
 
             <DataGrid.Columns>
                 <!-- Display Name -->
@@ -137,7 +209,7 @@
                 </DataGridTemplateColumn>
 
                 <!-- Start Type -->
-                <DataGridTextColumn Header="Tipo de Inicialização" Binding="{Binding StartType}" Width="120" />
+                <DataGridTextColumn Header="Tipo de Arranque" Binding="{Binding StartType}" Width="145" />
 
                 <!-- Log On As -->
                 <DataGridTextColumn Header="Conta de Logon" Binding="{Binding LogOnAs}" Width="130" />

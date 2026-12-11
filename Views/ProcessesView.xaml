@@ -135,6 +135,40 @@
                       HorizontalGridLinesBrush="{DynamicResource BorderBrush}"
                       HeadersVisibility="Column"
                       SelectionMode="Single">
+
+                <DataGrid.RowStyle>
+                    <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+                        <Setter Property="Tag" Value="{Binding DataContext, RelativeSource={RelativeSource AncestorType=DataGrid}}"/>
+                        <EventSetter Event="PreviewMouseRightButtonDown" Handler="DataGridRow_PreviewMouseRightButtonDown"/>
+                        <Setter Property="ContextMenu">
+                            <Setter.Value>
+                                <ContextMenu DataContext="{Binding PlacementTarget.Tag, RelativeSource={RelativeSource Self}}"
+                                             Background="{DynamicResource CardBrush}"
+                                             BorderBrush="{DynamicResource BorderBrush}"
+                                             BorderThickness="1">
+                                    <MenuItem Header="Terminar Processo"
+                                              Foreground="#E63946"
+                                              FontWeight="SemiBold"
+                                              Command="{Binding KillCommand}"
+                                              CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}">
+                                        <MenuItem.Icon>
+                                            <TextBlock FontFamily="{StaticResource SegoeFluentFont}" Text="&#xE74D;" Foreground="#E63946" FontSize="12" VerticalAlignment="Center"/>
+                                        </MenuItem.Icon>
+                                    </MenuItem>
+                                    <Separator Background="{DynamicResource BorderBrush}"/>
+                                    <MenuItem Header="Definir Prioridade" Background="{DynamicResource CardBrush}" Foreground="{DynamicResource TextBrush}">
+                                        <MenuItem.Icon>
+                                            <TextBlock FontFamily="{StaticResource SegoeFluentFont}" Text="&#xE9D9;" Foreground="{DynamicResource AccentBrush}" FontSize="12" VerticalAlignment="Center"/>
+                                        </MenuItem.Icon>
+                                        <MenuItem Header="Alta" Background="{DynamicResource CardBrush}" Foreground="{DynamicResource TextBrush}" Command="{Binding ChangePriorityCommand}" CommandParameter="High"/>
+                                        <MenuItem Header="Normal" Background="{DynamicResource CardBrush}" Foreground="{DynamicResource TextBrush}" Command="{Binding ChangePriorityCommand}" CommandParameter="Normal"/>
+                                        <MenuItem Header="Baixa" Background="{DynamicResource CardBrush}" Foreground="{DynamicResource TextBrush}" Command="{Binding ChangePriorityCommand}" CommandParameter="Idle"/>
+                                    </MenuItem>
+                                </ContextMenu>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </DataGrid.RowStyle>
                 
                 <DataGrid.Columns>
                     <!-- Process Name Column with Tree Node Toggle -->

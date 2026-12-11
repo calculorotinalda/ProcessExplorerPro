@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using ProcessExplorerPro.Models;
 using ProcessExplorerPro.ViewModels;
 
@@ -15,37 +16,48 @@ namespace ProcessExplorerPro.Views
             _viewModel = new ProcessesViewModel();
             DataContext = _viewModel;
 
-            _viewModel.SelectedProcessMetricsUpdated += ViewModel_SelectedProcessMetricsUpdated;
-
+            Loaded += ProcessesView_Loaded;
             Unloaded += ProcessesView_Unloaded;
+        }
+
+        private void ProcessesView_Loaded(object sender, RoutedEventArgs e)
+        {
+            _viewModel.SelectedProcessMetricsUpdated -= ViewModel_SelectedProcessMetricsUpdated;
+            _viewModel.SelectedProcessMetricsUpdated += ViewModel_SelectedProcessMetricsUpdated;
+            _viewModel.StartTimer();
         }
 
         private void ViewModel_SelectedProcessMetricsUpdated(ProcessItem updatedProcess)
         {
-            Dispatcher.Invoke(() =>
+            if (_viewModel.SelectedProcess == null || _viewModel.SelectedProcess.Pid != updatedProcess.Pid) return;
+
+            ProcessCpuChart.AddValue(updatedProcess.CpuPercent);
+
+            double memMb = updatedProcess.MemoryBytes / (1024.0 * 1024.0);
+            if (memMb > ProcessRamChart.MaxValue)
             {
-                // Safety double check
-                if (_viewModel.SelectedProcess == null || _viewModel.SelectedProcess.Pid != updatedProcess.Pid) return;
+                ProcessRamChart.MaxValue = Math.Max(128.0, memMb * 1.3);
+            }
+            ProcessRamChart.AddValue(memMb);
 
-                // Add values to process detail charts
-                ProcessCpuChart.AddValue(updatedProcess.CpuPercent);
+            double diskKb = updatedProcess.DiskBytesPerSec / 1024.0;
+            if (diskKb > ProcessDiskChart.MaxValue)
+            {
+                ProcessDiskChart.MaxValue = Math.Max(500.0, diskKb * 1.3);
+            }
+            ProcessDiskChart.AddValue(diskKb);
+        }
 
-                // Memory in MB
-                double memMb = updatedProcess.MemoryBytes / (1024.0 * 1024.0);
-                if (memMb > ProcessRamChart.MaxValue)
+        private void DataGridRow_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            if (sender is DataGridRow row)
+            {
+                row.IsSelected = true;
+                if (row.Item is ProcessItem item)
                 {
-                    ProcessRamChart.MaxValue = Math.Max(128.0, memMb * 1.3);
+                    _viewModel.SelectedProcess = item;
                 }
-                ProcessRamChart.AddValue(memMb);
-
-                // Disk in KB/s
-                double diskKb = updatedProcess.DiskBytesPerSec / 1024.0;
-                if (diskKb > ProcessDiskChart.MaxValue)
-                {
-                    ProcessDiskChart.MaxValue = Math.Max(500.0, diskKb * 1.3);
-                }
-                ProcessDiskChart.AddValue(diskKb);
-            });
+            }
         }
 
         private void CloseDetails_Click(object sender, RoutedEventArgs e)

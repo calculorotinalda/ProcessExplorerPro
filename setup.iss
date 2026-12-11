@@ -5,7 +5,7 @@
 ; Unique App ID (Generated for this application)
 AppId={{9F82A0F5-A7A2-4D3C-9B6A-01D5C92B4527}
 AppName=Process Explorer Pro
-AppVersion=1.1.0
+AppVersion=1.2.0
 AppPublisher=ProcessExplorerPro
 DefaultDirName={autopf}\Process Explorer Pro
 DefaultGroupName=Process Explorer Pro

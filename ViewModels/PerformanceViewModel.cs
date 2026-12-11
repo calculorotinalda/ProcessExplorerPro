@@ -1,3 +1,4 @@
+using System.Windows;
 using System.Windows.Threading;
 using ProcessExplorerPro.Helpers;
 using ProcessExplorerPro.Services;
@@ -8,6 +9,7 @@ namespace ProcessExplorerPro.ViewModels
     {
         private readonly PerformanceService _performanceService = new();
         private readonly DispatcherTimer _timer;
+        private int _isUpdating;
 
         private double _cpuUsage;
         private double _ramUsage;
@@ -21,7 +23,7 @@ namespace ProcessExplorerPro.ViewModels
         private string _diskDetails = "N/A";
         private string _networkDetails = "N/A";
 
-        private string _selectedMetric = "CPU"; // "CPU", "RAM", "GPU", "Disk", "Network"
+        private string _selectedMetric = "CPU";
 
         public double CpuUsage { get => _cpuUsage; set => SetProperty(ref _cpuUsage, value); }
         public double RamUsage { get => _ramUsage; set => SetProperty(ref _ramUsage, value); }
@@ -50,9 +52,16 @@ namespace ProcessExplorerPro.ViewModels
                 Interval = TimeSpan.FromSeconds(1)
             };
             _timer.Tick += Timer_Tick;
-            _timer.Start();
+            StartTimer();
+        }
 
-            UpdateMetrics();
+        public void StartTimer()
+        {
+            if (!_timer.IsEnabled)
+            {
+                _timer.Start();
+            }
+            UpdateMetricsAsync();
         }
 
         public void StopTimer()
@@ -62,35 +71,48 @@ namespace ProcessExplorerPro.ViewModels
 
         private void Timer_Tick(object? sender, EventArgs e)
         {
-            UpdateMetrics();
+            UpdateMetricsAsync();
         }
 
-        private void UpdateMetrics()
+        private void UpdateMetricsAsync()
         {
-            try
+            if (Interlocked.CompareExchange(ref _isUpdating, 1, 0) != 0)
+                return;
+
+            Task.Run(() =>
             {
-                var metrics = _performanceService.GetSystemMetrics();
+                try
+                {
+                    var metrics = _performanceService.GetSystemMetrics();
 
-                CpuUsage = metrics.CpuUsage;
-                RamUsage = metrics.RamUsage;
-                GpuUsage = metrics.GpuUsage;
-                DiskUsage = metrics.DiskUsage;
-                NetworkSpeedKbps = metrics.NetworkSpeedKbps;
+                    Application.Current?.Dispatcher.BeginInvoke(() =>
+                    {
+                        CpuUsage = metrics.CpuUsage;
+                        RamUsage = metrics.RamUsage;
+                        GpuUsage = metrics.GpuUsage;
+                        DiskUsage = metrics.DiskUsage;
+                        NetworkSpeedKbps = metrics.NetworkSpeedKbps;
 
-                CpuDetails = $"{metrics.CpuUsage:F1}% de utilização";
-                RamDetails = $"{metrics.RamUsedGb:F1} GB de {metrics.RamTotalGb:F1} GB ({metrics.RamUsage:0}%)";
-                GpuDetails = $"{metrics.GpuUsage:F1}% de utilização";
-                DiskDetails = $"{metrics.DiskSpeedMbps:F1} MB/s de E/S";
-                NetworkDetails = metrics.NetworkSpeedKbps > 1024 
-                    ? $"{metrics.NetworkSpeedKbps / 1024.0:F2} Mbps" 
-                    : $"{metrics.NetworkSpeedKbps:F1} Kbps";
+                        CpuDetails = $"{metrics.CpuUsage:F1}% de utilização";
+                        RamDetails = $"{metrics.RamUsedGb:F1} GB de {metrics.RamTotalGb:F1} GB ({metrics.RamUsage:0}%)";
+                        GpuDetails = $"{metrics.GpuUsage:F1}% de utilização";
+                        DiskDetails = $"{metrics.DiskSpeedMbps:F1} MB/s de E/S";
+                        NetworkDetails = metrics.NetworkSpeedKbps > 1024
+                            ? $"{metrics.NetworkSpeedKbps / 1024.0:F2} Mbps"
+                            : $"{metrics.NetworkSpeedKbps:F1} Kbps";
 
-                PerformanceMetricsUpdated?.Invoke(metrics);
-            }
-            catch
-            {
-                // ignore WMI lockups
-            }
+                        PerformanceMetricsUpdated?.Invoke(metrics);
+                    }, DispatcherPriority.Normal);
+                }
+                catch
+                {
+                    // ignore transient query errors
+                }
+                finally
+                {
+                    Interlocked.Exchange(ref _isUpdating, 0);
+                }
+            });
         }
     }
 }
